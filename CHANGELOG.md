@@ -1,3 +1,13 @@
+## [3.33.0](https://github.com/tokens-bruecke/figma-plugin/compare/v3.32.2...v3.33.0) (2026-12-11)
+
+### Features
+
+- **plugin:** count export warnings by kind ([1a03add](https://github.com/tokens-bruecke/figma-plugin/commit/1a03addecfaf250fe8e327733db5733832644805))
+
+### Bug Fixes
+
+- **export:** export extended collections whose modes don't line up ([d66a36e](https://github.com/tokens-bruecke/figma-plugin/commit/d66a36e6a434543c3dbd0edf54f471bce0f26771)), closes [#94](https://github.com/tokens-bruecke/figma-plugin/issues/94)
+
 ## [3.32.2](https://github.com/tokens-bruecke/figma-plugin/compare/v3.32.1...v3.32.2) (2026-12-11)
 
 ### Bug Fixes
