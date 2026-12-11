@@ -48,7 +48,7 @@ import {
 import { downloadTokensFile } from '@app/api/downloadTokensFile';
 import { getSplitOptions } from '@common/transform/splitTokensIntoFiles';
 import type { PushSelectionI } from '@app/views/CodePreviewView';
-import { track } from '@app/api/analytics';
+import { track, trackExportWarnings, trackOnce } from '@app/api/analytics';
 import { isPanelLayout, usePluginEnvironment } from '@app/pluginEnvironment';
 
 type StyleListItemType = {
@@ -199,6 +199,7 @@ const getExportWarningsToast = (warnings: string[]): ToastIPropsI => {
       ...(more > 0 ? [`…and ${more} more`] : []),
     ].join('\n'),
     copyText: warnings.join('\n'),
+    onCopy: () => trackOnce('/export-warnings/copy'),
     options: { type: 'warn', timeout: 60000 },
   };
 };
@@ -503,10 +504,11 @@ export const SettingsView = (props: ViewProps) => {
   useEffect(() => {
     const handleMessage = async (event: MessageEvent) => {
       if (!event.data?.pluginMessage) return;
-      const { type, tokens, role, server, message, warnings } = event.data
-        .pluginMessage as TokensMessageI;
+      const { type, tokens, role, server, message, warnings, warningKinds } =
+        event.data.pluginMessage as TokensMessageI;
 
       if (type === 'setTokens' && warnings?.length) {
+        trackExportWarnings(warningKinds);
         toastRef.current?.show(getExportWarningsToast(warnings));
       }
 

@@ -140,7 +140,8 @@ export async function fetchTokens({
     personalAccessToken,
     oauthToken,
     silentLog,
-    onWarning
+    // the public callback gets the message only
+    (message) => onWarning(message)
   );
 
   try {
@@ -187,7 +188,7 @@ export async function convertTokens(
     resolver = new FileResolver(
       validateSnapshot(snapshot, 'The snapshot'),
       silentLog,
-      onWarning
+      (message) => onWarning(message)
     );
   } catch (error) {
     throw new TokensBrueckeError('INVALID_SNAPSHOT', messageOf(error), {

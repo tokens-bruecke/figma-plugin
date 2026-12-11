@@ -1,4 +1,5 @@
 import { IResolver } from './resolver';
+import { WarningKind } from './warningKinds';
 
 /**
  * Reports a warning of the export through the resolver, so the library API
@@ -7,10 +8,11 @@ import { IResolver } from './resolver';
  */
 export const warn = (
   resolver: Pick<IResolver, 'warn'> | undefined,
-  message: string
+  message: string,
+  kind: WarningKind
 ) => {
   if (resolver?.warn) {
-    resolver.warn(message);
+    resolver.warn(message, kind);
   } else {
     console.warn(message);
   }

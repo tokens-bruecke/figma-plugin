@@ -47,7 +47,8 @@ describe('getAliasVariableName', () => {
       '#missing#'
     );
     expect(resolver.warn).toHaveBeenCalledWith(
-      expect.stringContaining('[tokens-bruecke]')
+      expect.stringContaining('[tokens-bruecke]'),
+      'missing-alias-collection'
     );
   });
 });

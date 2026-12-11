@@ -168,6 +168,8 @@ export const createExtensionResolver = (
       getValuesByModeForCollection: (variable, collection) =>
         resolver.getValuesByModeForCollection(variable, collection),
     }),
-    ...(resolver.warn && { warn: (message) => resolver.warn(message) }),
+    ...(resolver.warn && {
+      warn: (message, kind) => resolver.warn(message, kind),
+    }),
   };
 };

@@ -391,6 +391,62 @@ describe('variables the plugin cannot convert', () => {
   });
 });
 
+describe('export warnings', () => {
+  const run = (extra: object[], warn = vi.fn()) =>
+    variablesToTokens(
+      [...variables, ...extra] as unknown as Variable[],
+      collections,
+      { ...baseConfig, useDTCG: true },
+      { warn } as unknown as IResolver
+    ).then((tokens: any) => ({ tokens, warn }));
+
+  test('carry the kind of the warning', async () => {
+    const { warn } = await run([
+      {
+        name: 'color/broken',
+        resolvedType: 'COLOR',
+        scopes: ['ALL_SCOPES'],
+        variableCollectionId: 'c1',
+        valuesByMode: {
+          m1: { type: 'VARIABLE_EXPRESSION', expressionFunction: 'NEW' },
+        },
+        description: '',
+        codeSyntax: {},
+        id: 'v4',
+      },
+    ]);
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Skipped variable "color/broken"'),
+      'skipped-variable'
+    );
+  });
+
+  test('a value for a mode the collection lacks names the variable and collection', async () => {
+    const { tokens, warn } = await run([
+      {
+        name: 'spacing/md',
+        resolvedType: 'FLOAT',
+        scopes: ['ALL_SCOPES'],
+        variableCollectionId: 'c1',
+        valuesByMode: { m1: 8, gone: 9 },
+        description: '',
+        codeSyntax: {},
+        id: 'v6',
+      },
+    ]);
+
+    expect(tokens.core.spacing.md.$value).toStrictEqual({
+      value: 8,
+      unit: 'px',
+    });
+    expect(warn).toHaveBeenCalledWith(
+      '[tokens-bruecke] Variable "spacing/md" has a value for a mode that collection "core" doesn\'t have (gone): that value was left out.',
+      'mode-not-found'
+    );
+  });
+});
+
 describe('variablesToTokens opacity marker', () => {
   const opacity = [
     {

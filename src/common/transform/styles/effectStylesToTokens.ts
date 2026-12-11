@@ -112,7 +112,8 @@ export const effectStylesToTokens = async (
           style.name
         }": left out ${leftOut} effect(s) that are not a ${
           effectTypes === SHADOW_TYPES ? 'shadow' : 'blur'
-        }, like its first effect.`
+        }, like its first effect.`,
+        'effects-left-out'
       );
     }
 

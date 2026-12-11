@@ -5,6 +5,7 @@ import { config } from './config';
 import { getTokens } from '@common/export';
 import { tokensToVariables } from '@common/transform/tokensToVariables';
 import { PluginAPIResolver } from '@app/api/pluginApiResolver';
+import type { WarningKind } from '@common/warningKinds';
 import { sanitizeMultiTenantConfig } from './storageConfig';
 import {
   parseSharedProfiles,
@@ -158,10 +159,14 @@ figma.ui.onmessage = async (msg) => {
       // Skipped variables and styles, missing aliases, …: the UI lists them,
       // so an incomplete export is not silent
       const warnings: string[] = [];
+      const warningKinds = new Set<WarningKind>();
       const tokens = await getTokens(
-        new PluginAPIResolver((message) => {
+        new PluginAPIResolver((message, kind) => {
           if (!warnings.includes(message)) {
             warnings.push(message);
+          }
+          if (kind) {
+            warningKinds.add(kind);
           }
         }),
         JSONSettingsConfig
@@ -173,6 +178,7 @@ figma.ui.onmessage = async (msg) => {
         role: msg.role,
         server: msg.server,
         warnings,
+        warningKinds: [...warningKinds],
       } as TokensMessageI);
     } catch (error) {
       // Without a reply the UI would wait forever (download, preview, push)
