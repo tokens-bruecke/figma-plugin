@@ -1,6 +1,17 @@
 import { IResolver } from '@common/resolver';
 
 export class PluginAPIResolver implements IResolver {
+  /**
+   * @param onWarning receives the warnings of the export, so the UI can show
+   * them. They are logged to the console either way.
+   */
+  constructor(private readonly onWarning?: (message: string) => void) {}
+
+  warn(message: string) {
+    console.warn(message);
+    this.onWarning?.(message);
+  }
+
   async getLocalEffectStyles(): Promise<EffectStyle[]> {
     return figma.getLocalEffectStylesAsync();
   }
@@ -33,5 +44,12 @@ export class PluginAPIResolver implements IResolver {
     id: string
   ): Promise<VariableCollection | null> {
     return figma.variables.getVariableCollectionByIdAsync(id);
+  }
+
+  async getValuesByModeForCollection(
+    variable: Variable,
+    collection: VariableCollection
+  ): Promise<Variable['valuesByMode']> {
+    return variable.valuesByModeForCollectionAsync(collection);
   }
 }

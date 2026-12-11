@@ -165,11 +165,17 @@ export const variablesToTokens = async (
   } else {
     for (const extension of extensions) {
       const aliasResolver = createExtensionResolver(resolver, extension);
-      const valuesByModeOf = createExtensionValuesByMode(
+      const resolveValuesByMode = createExtensionValuesByMode(
         extension,
         collectionsById
       );
+      // Figma's own values for the extension, when the resolver can give
+      // them; the overrides are resolved here only as a fallback (REST mode).
+      const figmaValuesByMode = new Map<string, Variable['valuesByMode']>();
+      const valuesByModeOf = (variable: Variable) =>
+        figmaValuesByMode.get(variable.id) ?? resolveValuesByMode(variable);
       let missingVariables = 0;
+      let figmaReadFailures = 0;
 
       for (const variableId of extension.variableIds ?? []) {
         const variable = variablesById.get(variableId);
@@ -178,12 +184,30 @@ export const variablesToTokens = async (
           continue;
         }
 
+        if (resolver.getValuesByModeForCollection) {
+          try {
+            figmaValuesByMode.set(
+              variable.id,
+              await resolver.getValuesByModeForCollection(variable, extension)
+            );
+          } catch {
+            figmaReadFailures++;
+          }
+        }
+
         entries.push({
           variable,
           collection: extension,
           valuesByModeOf,
           aliasResolver,
         });
+      }
+
+      if (figmaReadFailures > 0) {
+        warn(
+          resolver,
+          `[tokens-bruecke] Figma could not read the values of ${figmaReadFailures} variable(s) in extended collection "${extension.name}": they were resolved from its overrides instead.`
+        );
       }
 
       // e.g. an extension of a library collection: the inherited variables

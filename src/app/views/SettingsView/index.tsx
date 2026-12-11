@@ -177,6 +177,32 @@ const serverList = [
   },
 ];
 
+const WARNINGS_SHOWN = 3;
+
+/**
+ * Toast for an export that skipped something (variables, styles, aliases):
+ * the first warnings, and every one of them behind "Copy details" so they can
+ * be pasted into a bug report.
+ */
+const getExportWarningsToast = (warnings: string[]): ToastIPropsI => {
+  const lines = warnings.map((warning) =>
+    warning.replace(/^\[tokens-bruecke\]\s*/, '')
+  );
+  const more = lines.length - WARNINGS_SHOWN;
+
+  return {
+    title: `Exported with ${lines.length} warning${
+      lines.length === 1 ? '' : 's'
+    }`,
+    message: [
+      ...lines.slice(0, WARNINGS_SHOWN),
+      ...(more > 0 ? [`…and ${more} more`] : []),
+    ].join('\n'),
+    copyText: warnings.join('\n'),
+    options: { type: 'warn', timeout: 60000 },
+  };
+};
+
 export const SettingsView = (props: ViewProps) => {
   const toastRef = React.useRef<ToastRefI>(null);
   const isResizingRef = React.useRef(false);
@@ -477,8 +503,12 @@ export const SettingsView = (props: ViewProps) => {
   useEffect(() => {
     const handleMessage = async (event: MessageEvent) => {
       if (!event.data?.pluginMessage) return;
-      const { type, tokens, role, server, message } = event.data
+      const { type, tokens, role, server, message, warnings } = event.data
         .pluginMessage as TokensMessageI;
+
+      if (type === 'setTokens' && warnings?.length) {
+        toastRef.current?.show(getExportWarningsToast(warnings));
+      }
 
       if (type === 'setTokens') {
         if (role === 'preview') {
@@ -626,6 +656,7 @@ export const SettingsView = (props: ViewProps) => {
         toastRef.current?.show({
           title: 'Export failed',
           message: `${message} (see the plugin console for details)`,
+          copyText: message,
           options: {
             type: 'error',
           },

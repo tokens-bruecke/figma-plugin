@@ -164,6 +164,10 @@ export const createExtensionResolver = (
       id === rootId
         ? Promise.resolve(extension)
         : resolver.getVariableCollectionById(id),
+    ...(resolver.getValuesByModeForCollection && {
+      getValuesByModeForCollection: (variable, collection) =>
+        resolver.getValuesByModeForCollection(variable, collection),
+    }),
     ...(resolver.warn && { warn: (message) => resolver.warn(message) }),
   };
 };

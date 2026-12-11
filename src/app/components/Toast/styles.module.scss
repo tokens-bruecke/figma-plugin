@@ -62,6 +62,8 @@
 }
 
 .message {
+  // multi-line messages, e.g. a list of warnings
+  white-space: pre-line;
   word-break: break-word;
   hyphens: auto;
   user-select: text;
@@ -73,6 +75,21 @@
   text-decoration: underline;
   word-break: break-all;
   pointer-events: all;
+}
+
+.copyButton {
+  align-self: flex-start;
+  padding: 4px 8px;
+  border: 1px solid var(--figma-color-border);
+  border-radius: var(--border-radius-2);
+  background: var(--figma-color-bg);
+  color: var(--figma-color-text);
+  cursor: pointer;
+  pointer-events: all;
+
+  &:hover {
+    background: var(--figma-color-bg-hover);
+  }
 }
 
 .success {
