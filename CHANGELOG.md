@@ -1,3 +1,9 @@
+## [3.32.2](https://github.com/tokens-bruecke/figma-plugin/compare/v3.32.1...v3.32.2) (2026-12-11)
+
+### Bug Fixes
+
+- **export:** read extended collection values from Figma, show export warnings ([5e38940](https://github.com/tokens-bruecke/figma-plugin/commit/5e38940cbc21a35d4c824ef46cdec2ab15747548)), closes [#94](https://github.com/tokens-bruecke/figma-plugin/issues/94)
+
 ## [3.32.1](https://github.com/tokens-bruecke/figma-plugin/compare/v3.32.0...v3.32.1) (2026-11-25)
 
 ### Bug Fixes
