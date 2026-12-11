@@ -155,8 +155,15 @@ figma.ui.onmessage = async (msg) => {
   // generate tokens and send them to the UI
   if (msg.type === 'getTokens') {
     try {
+      // Skipped variables and styles, missing aliases, …: the UI lists them,
+      // so an incomplete export is not silent
+      const warnings: string[] = [];
       const tokens = await getTokens(
-        new PluginAPIResolver(),
+        new PluginAPIResolver((message) => {
+          if (!warnings.includes(message)) {
+            warnings.push(message);
+          }
+        }),
         JSONSettingsConfig
       );
 
@@ -165,6 +172,7 @@ figma.ui.onmessage = async (msg) => {
         tokens: tokens,
         role: msg.role,
         server: msg.server,
+        warnings,
       } as TokensMessageI);
     } catch (error) {
       // Without a reply the UI would wait forever (download, preview, push)

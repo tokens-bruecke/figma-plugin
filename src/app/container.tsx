@@ -442,6 +442,9 @@ const Container = () => {
                 : 'Import Successful'
               : 'Import Failed',
             message: result.message,
+            ...(hasIssues && {
+              copyText: [result.message, ...result.errors].join('\n'),
+            }),
             ...(result.composedColorsRejected > 0 && {
               link: {
                 label: 'Figma issue #375: update Figma to import these',

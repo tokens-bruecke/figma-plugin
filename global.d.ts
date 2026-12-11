@@ -214,6 +214,8 @@ interface TokensMessageI {
   server: ServerType[];
   /** Why the export failed, with `tokensError` */
   message?: string;
+  /** What the export skipped or could not resolve, with `setTokens` */
+  warnings?: string[];
   result?: {
     success: boolean;
     message: string;
@@ -241,6 +243,8 @@ interface ToastIPropsI {
     label: string;
     url: string;
   };
+  /** Text for a "Copy details" button, e.g. the full list of errors */
+  copyText?: string;
   options: {
     type?: 'success' | 'error' | 'warn' | 'info';
     timeout?: number;

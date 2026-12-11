@@ -309,4 +309,78 @@ describe('variablesToTokens extended collections', () => {
       '{regional.easing.curve}'
     );
   });
+
+  describe("with Figma's own extension values", () => {
+    // What valuesByModeForCollectionAsync returns: keyed by the extension's
+    // modes, overrides applied
+    const figmaValues: Record<string, Variable['valuesByMode']> = {
+      brand: { 'regional/light': blue, 'regional/dark': blue },
+      accent: { 'regional/light': green, 'regional/dark': red },
+      text: {
+        'regional/light': { type: 'VARIABLE_ALIAS', id: 'brand' },
+        'regional/dark': { type: 'VARIABLE_ALIAS', id: 'brand' },
+      },
+    };
+
+    const runWithFigmaValues = (
+      getValuesByModeForCollection: IResolver['getValuesByModeForCollection']
+    ) => {
+      const collections = [core, regional];
+      const warn = vi.fn();
+
+      return variablesToTokens(
+        variables,
+        collections as VariableCollection[],
+        config,
+        {
+          ...makeResolver(collections, variables),
+          getValuesByModeForCollection,
+          warn,
+        }
+      ).then((tokens) => ({ tokens, warn }));
+    };
+
+    test('they replace the overrides resolved by the plugin', async () => {
+      const read = vi.fn(async (variable: Variable, collection) => {
+        expect(collection.id).toBe('regional');
+        return figmaValues[variable.id];
+      });
+      const { tokens, warn } = await runWithFigmaValues(read);
+
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(tokens['regional'].color.brand.$extensions.mode).toStrictEqual({
+        light: '#0000ff',
+        dark: '#0000ff',
+      });
+      expect(tokens['regional'].color.accent.$extensions.mode).toStrictEqual({
+        light: '#00ff00',
+        dark: '#ff0000',
+      });
+      // aliases into the root still point at the extension
+      expect(tokens['regional'].color.text.$value).toBe(
+        '{regional.color.brand}'
+      );
+      // the root collection keeps its own values
+      expect(tokens['core'].color.brand.$value).toBe('#ff0000');
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test('a failed read falls back to the overrides, with a warning', async () => {
+      const { tokens, warn } = await runWithFigmaValues(async (variable) => {
+        if (variable.id === 'brand') {
+          throw new Error('not available');
+        }
+        return figmaValues[variable.id];
+      });
+
+      // regional's own override of brand
+      expect(tokens['regional'].color.brand.$value).toBe('#00ff00');
+      expect(tokens['regional'].color.accent.$value).toBe('#00ff00');
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'could not read the values of 1 variable(s) in extended collection "regional"'
+        )
+      );
+    });
+  });
 });
