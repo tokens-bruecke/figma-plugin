@@ -216,6 +216,8 @@ interface TokensMessageI {
   message?: string;
   /** What the export skipped or could not resolve, with `setTokens` */
   warnings?: string[];
+  /** The kinds of those warnings (`WARNING_KINDS`), counted by the UI */
+  warningKinds?: string[];
   result?: {
     success: boolean;
     message: string;
@@ -245,6 +247,8 @@ interface ToastIPropsI {
   };
   /** Text for a "Copy details" button, e.g. the full list of errors */
   copyText?: string;
+  /** Called after "Copy details" copied `copyText` */
+  onCopy?: () => void;
   options: {
     type?: 'success' | 'error' | 'warn' | 'info';
     timeout?: number;

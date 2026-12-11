@@ -21,7 +21,8 @@ export const mergeStylesIntoTokens = (
     } else {
       warn(
         resolver,
-        `[tokens-bruecke] Collection "${storeStyleInCollection}" to add the styles to was not found in the tokens, so the styles are kept separate.`
+        `[tokens-bruecke] Collection "${storeStyleInCollection}" to add the styles to was not found in the tokens, so the styles are kept separate.`,
+        'styles-collection-missing'
       );
     }
   }

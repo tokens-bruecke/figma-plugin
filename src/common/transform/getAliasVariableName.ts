@@ -16,7 +16,8 @@ export const getAliasVariableName = async (
   if (!variableObj) {
     warn(
       resolver,
-      `[tokens-bruecke] Cannot find variable ${variableId}, so its alias is exported as "#missing#" (is it a library variable?)`
+      `[tokens-bruecke] Cannot find variable ${variableId}, so its alias is exported as "#missing#" (is it a library variable?)`,
+      'missing-alias'
     );
     return '#missing#';
   }
@@ -26,7 +27,8 @@ export const getAliasVariableName = async (
   if (!collectionObj) {
     warn(
       resolver,
-      `[tokens-bruecke] Cannot find the collection of variable "${variableObj.name}", so its alias is exported as "#missing#" (was the collection deleted, or is it missing from the snapshot?)`
+      `[tokens-bruecke] Cannot find the collection of variable "${variableObj.name}", so its alias is exported as "#missing#" (was the collection deleted, or is it missing from the snapshot?)`,
+      'missing-alias-collection'
     );
     return '#missing#';
   }

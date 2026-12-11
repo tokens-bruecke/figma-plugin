@@ -13,6 +13,7 @@ export const warnSkippedStyle = (
 ) => {
   warn(
     resolver,
-    `[tokens-bruecke] Skipped style "${styleName}": ${error?.message ?? error}`
+    `[tokens-bruecke] Skipped style "${styleName}": ${error?.message ?? error}`,
+    'skipped-style'
   );
 };

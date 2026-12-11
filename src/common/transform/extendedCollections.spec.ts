@@ -379,7 +379,8 @@ describe('variablesToTokens extended collections', () => {
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining(
           'could not read the values of 1 variable(s) in extended collection "regional"'
-        )
+        ),
+        'extended-figma-read-failed'
       );
     });
   });

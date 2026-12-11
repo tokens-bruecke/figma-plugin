@@ -26,6 +26,7 @@ export const Toast = forwardRef<ToastRefI, {}>((_, ref: Ref<ToastRefI>) => {
           message: params.message,
           link: params.link,
           copyText: params.copyText,
+          onCopy: params.onCopy,
           options: {
             type: params.options?.type ?? 'info',
             timeout: params.options?.timeout ?? 5000,
@@ -43,6 +44,7 @@ export const Toast = forwardRef<ToastRefI, {}>((_, ref: Ref<ToastRefI>) => {
     try {
       await copy(toast.copyText);
       setCopiedToast(toast);
+      toast.onCopy?.();
       setTimeout(() => setCopiedToast(null), 2000);
     } catch (error) {
       console.error('Could not copy the toast details', error);

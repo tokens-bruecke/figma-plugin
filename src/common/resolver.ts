@@ -1,3 +1,5 @@
+import type { WarningKind } from './warningKinds';
+
 export interface IResolver {
   getLocalEffectStyles(): Promise<EffectStyle[]>;
   getLocalVariableCollections(): Promise<VariableCollection[]>;
@@ -20,6 +22,7 @@ export interface IResolver {
   /**
    * Receives the warnings of the export (skipped variables and styles,
    * aliases to missing variables, …). Without it they go to `console.warn`.
+   * `kind` names what the warning is about, without the file's names.
    */
-  warn?(message: string): void;
+  warn?(message: string, kind?: WarningKind): void;
 }

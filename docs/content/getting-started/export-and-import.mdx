@@ -11,6 +11,7 @@ The plugin supports both **exporting** and **importing** design tokens:
 - The exported file is compatible with the [DTCG 2025.10 specification](https://www.designtokens.org/tr/2025.10/format/)
 - You can also push directly to supported services (JSONBin, GitHub, GitLab, etc.)
 - The exported tokens can be converted into CSS, JS, and other platform formats using tools like [Terrazzo](https://terrazzo.app/docs/) or [Style Dictionary](https://amzn.github.io/style-dictionary/)
+- When an export leaves something out or changes it (a variable or style it can't convert, an alias to a variable that isn't in the file, two collections with the same name), a warning lists what happened. **Copy details** copies every warning, ready to paste into a [bug report](https://github.com/tokens-bruecke/figma-plugin/issues)
 
 ## Import (JSON → Variables)
 

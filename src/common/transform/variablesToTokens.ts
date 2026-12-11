@@ -103,7 +103,8 @@ export const variablesToTokens = async (
     if (tokenName !== collection.name && !omitCollectionNames) {
       warn(
         resolver,
-        `[tokens-bruecke] Collection "${collection.name}" is exported as "${tokenName}": DTCG names can't contain ".", "{" or "}".`
+        `[tokens-bruecke] Collection "${collection.name}" is exported as "${tokenName}": DTCG names can't contain ".", "{" or "}".`,
+        'collection-renamed'
       );
     }
     // "1. Primitives" and "1- Primitives" get the same group
@@ -115,7 +116,8 @@ export const variablesToTokens = async (
     ) {
       warn(
         resolver,
-        `[tokens-bruecke] Collision: collections "${sameTokenName}" and "${collection.name}" are both exported as "${tokenName}". Their variables are merged; last value wins.`
+        `[tokens-bruecke] Collision: collections "${sameTokenName}" and "${collection.name}" are both exported as "${tokenName}". Their variables are merged; last value wins.`,
+        'collection-collision'
       );
     }
     collectionNamesByTokenName.set(tokenName, collection.name);
@@ -160,7 +162,8 @@ export const variablesToTokens = async (
   if (omitCollectionNames && extensions.length > 0) {
     warn(
       resolver,
-      `[tokens-bruecke] Skipped ${extensions.length} extended collection(s): they repeat the variables of their root collection, which collide in a single namespace.`
+      `[tokens-bruecke] Skipped ${extensions.length} extended collection(s): they repeat the variables of their root collection, which collide in a single namespace.`,
+      'extended-omitted'
     );
   } else {
     for (const extension of extensions) {
@@ -206,7 +209,8 @@ export const variablesToTokens = async (
       if (figmaReadFailures > 0) {
         warn(
           resolver,
-          `[tokens-bruecke] Figma could not read the values of ${figmaReadFailures} variable(s) in extended collection "${extension.name}": they were resolved from its overrides instead.`
+          `[tokens-bruecke] Figma could not read the values of ${figmaReadFailures} variable(s) in extended collection "${extension.name}": they were resolved from its overrides instead.`,
+          'extended-figma-read-failed'
         );
       }
 
@@ -215,7 +219,8 @@ export const variablesToTokens = async (
       if (missingVariables > 0) {
         warn(
           resolver,
-          `[tokens-bruecke] Skipped ${missingVariables} variable(s) of extended collection "${extension.name}": they are not local to this file (is it extending a library collection?).`
+          `[tokens-bruecke] Skipped ${missingVariables} variable(s) of extended collection "${extension.name}": they are not local to this file (is it extending a library collection?).`,
+          'extended-not-local'
         );
       }
     }
@@ -235,7 +240,8 @@ export const variablesToTokens = async (
           variable.resolvedType
         }): ${error?.message ?? error}. Values: ${JSON.stringify(
           variable.valuesByMode
-        )}`
+        )}`,
+        'skipped-variable'
       );
     }
   }
@@ -310,7 +316,11 @@ export const variablesToTokens = async (
             if (modeName) {
               return [[modeName, await getValue(index)]];
             }
-            warn(resolver, `ModeId ${modeId} not found in ${collectionId}`);
+            warn(
+              resolver,
+              `[tokens-bruecke] Variable "${variable.name}" has a value for a mode that collection "${collection.name}" doesn't have (${modeId}): that value was left out.`,
+              'mode-not-found'
+            );
             return [];
           })
         )
@@ -378,7 +388,8 @@ export const variablesToTokens = async (
       if (seenVariableNames.has(variable.name)) {
         warn(
           resolver,
-          `[tokens-bruecke] Collision: variable "${variable.name}" exists in multiple collections. Last value wins.`
+          `[tokens-bruecke] Collision: variable "${variable.name}" exists in multiple collections. Last value wins.`,
+          'variable-collision'
         );
       }
       seenVariableNames.add(variable.name);

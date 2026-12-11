@@ -1,15 +1,18 @@
 import { IResolver } from '@common/resolver';
+import type { WarningKind } from '@common/warningKinds';
 
 export class PluginAPIResolver implements IResolver {
   /**
    * @param onWarning receives the warnings of the export, so the UI can show
    * them. They are logged to the console either way.
    */
-  constructor(private readonly onWarning?: (message: string) => void) {}
+  constructor(
+    private readonly onWarning?: (message: string, kind?: WarningKind) => void
+  ) {}
 
-  warn(message: string) {
+  warn(message: string, kind?: WarningKind) {
     console.warn(message);
-    this.onWarning?.(message);
+    this.onWarning?.(message, kind);
   }
 
   async getLocalEffectStyles(): Promise<EffectStyle[]> {

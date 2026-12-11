@@ -115,7 +115,8 @@ export const colorStylesToTokens = async (
     if (leftOut > 0 && !includeFigmaMetaData) {
       warn(
         resolver,
-        `[tokens-bruecke] Style "${style.name}": exported its top paint and left out ${leftOut} other paint(s). Turn on "Include Figma metadata" to get all of them in $extensions.figma.paints.`
+        `[tokens-bruecke] Style "${style.name}": exported its top paint and left out ${leftOut} other paint(s). Turn on "Include Figma metadata" to get all of them in $extensions.figma.paints.`,
+        'paints-left-out'
       );
     }
 
