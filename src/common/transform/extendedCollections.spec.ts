@@ -384,4 +384,131 @@ describe('variablesToTokens extended collections', () => {
       );
     });
   });
+
+  describe('when the modes of an extension do not line up (#94)', () => {
+    // Shaped like the file in #94: a single-mode root and an extension of it
+    const root = {
+      id: 'semantic',
+      name: 'semantic',
+      defaultModeId: '90:1',
+      modes: [{ modeId: '90:1', name: 'Value' }],
+      variableIds: ['surface', 'space', 'font'],
+    };
+    const extension = (extra: object = {}) => ({
+      id: 'px',
+      name: 'px',
+      isExtension: true,
+      parentVariableCollectionId: 'semantic',
+      rootVariableCollectionId: 'semantic',
+      defaultModeId: '412:7',
+      modes: [{ modeId: '412:7', name: 'Value', parentModeId: '90:1' }],
+      variableIds: ['surface', 'space', 'font'],
+      variableOverrides: { surface: { '412:7': green } },
+      ...extra,
+    });
+    const own = (id: string, resolvedType: string, value: unknown) => ({
+      id,
+      name: `semantic/${id}`,
+      resolvedType,
+      scopes: ['ALL_SCOPES'],
+      variableCollectionId: 'semantic',
+      valuesByMode: { '90:1': value },
+      description: '',
+      codeSyntax: {},
+    });
+    const semanticVariables = [
+      own('surface', 'COLOR', red),
+      own('space', 'FLOAT', 4),
+      own('font', 'STRING', 'Inter'),
+    ] as unknown as Variable[];
+
+    const exportWith = async (
+      px: object,
+      figmaValues: (variable: Variable) => Variable['valuesByMode']
+    ) => {
+      const collections = [root, px];
+      const warn = vi.fn();
+      const tokens = await variablesToTokens(
+        semanticVariables,
+        collections as unknown as VariableCollection[],
+        config,
+        {
+          ...makeResolver(collections, semanticVariables),
+          getValuesByModeForCollection: async (variable: Variable) =>
+            figmaValues(variable),
+          warn,
+        }
+      );
+
+      return { tokens, warn };
+    };
+
+    const expectEveryVariable = (tokens: any) => {
+      expect(tokens['px'].semantic.surface.$value).toBe('#00ff00');
+      expect(tokens['px'].semantic.space.$value).toStrictEqual({
+        value: 4,
+        unit: 'px',
+      });
+      expect(tokens['px'].semantic.font.$value).toBe('Inter');
+    };
+
+    // The extension's values as Figma gives them, keyed by its own mode
+    const byExtensionMode = (variable: Variable) => ({
+      '412:7':
+        variable.id === 'surface' ? green : variable.valuesByMode['90:1'],
+    });
+
+    test("a default mode that is not the extension's own (its root's)", async () => {
+      const { tokens, warn } = await exportWith(
+        extension({ defaultModeId: '90:1' }),
+        byExtensionMode
+      );
+
+      expectEveryVariable(tokens);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test("Figma's values keyed by the root's modes", async () => {
+      const { tokens, warn } = await exportWith(extension(), (variable) => ({
+        ...variable.valuesByMode,
+      }));
+
+      expectEveryVariable(tokens);
+      expect(warn).toHaveBeenCalledWith(
+        '[tokens-bruecke] Figma gave values for other modes (90:1) than those of extended collection "px" (412:7) for 3 variable(s): they were resolved from its overrides instead.',
+        'extended-figma-read-failed'
+      );
+    });
+
+    test('no values from Figma', async () => {
+      const { tokens, warn } = await exportWith(extension(), () => ({}));
+
+      expectEveryVariable(tokens);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('Figma gave values for other modes (none)'),
+        'extended-figma-read-failed'
+      );
+    });
+
+    test('a skipped variable shows the values read and the modes of its collection', async () => {
+      const { warn } = await exportWith(extension(), (variable) => ({
+        '412:7':
+          variable.id === 'space'
+            ? // an expression this version can't convert
+              ({
+                type: 'VARIABLE_EXPRESSION',
+                expressionFunction: 'NEW',
+              } as unknown as VariableValue)
+            : variable.valuesByMode['90:1'],
+      }));
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('Skipped variable "semantic/space" (FLOAT): '),
+        'skipped-variable'
+      );
+      expect(warn.mock.calls[0][0]).toContain(
+        'Values: {"412:7":{"type":"VARIABLE_EXPRESSION","expressionFunction":"NEW"}}. Collection "px": modes 412:7, default 412:7'
+      );
+    });
+  });
 });

@@ -19,6 +19,37 @@ import {
 const MAX_ALIAS_DEPTH = 10;
 
 /**
+ * The mode a token's `$value` comes from: the collection's default mode, when
+ * the values have it. An extended collection can report a default mode that
+ * is not one of its own (its root's, seen in real files, #94), so then take its
+ * mode that inherits from that one, its first mode with a value, or any value.
+ */
+const getDefaultModeId = (
+  collection: VariableCollection | null | undefined,
+  valuesByMode: Variable['valuesByMode']
+) => {
+  const hasValue = (modeId: string | undefined) =>
+    modeId !== undefined && valuesByMode[modeId] !== undefined;
+  const defaultModeId = collection?.defaultModeId;
+
+  if (hasValue(defaultModeId)) {
+    return defaultModeId;
+  }
+
+  const modes = (collection?.modes ?? []) as Array<
+    VariableCollection['modes'][number] & { parentModeId?: string }
+  >;
+
+  return (
+    modes.find(
+      (mode) => mode.parentModeId === defaultModeId && hasValue(mode.modeId)
+    )?.modeId ??
+    modes.find((mode) => hasValue(mode.modeId))?.modeId ??
+    Object.keys(valuesByMode)[0]
+  );
+};
+
+/**
  * Follows a chain of variable aliases down to the concrete value behind it,
  * reading each target's default mode. Returns the value unchanged when it is
  * not an alias, or when the chain cannot be resolved. `valuesByModeOf` lets an
@@ -45,8 +76,7 @@ const resolveAliasedValue = async (
     target.variableCollectionId
   );
   const targetValuesByMode = valuesByModeOf(target);
-  const modeId =
-    collection?.defaultModeId ?? Object.keys(targetValuesByMode)[0];
+  const modeId = getDefaultModeId(collection, targetValuesByMode);
 
   return resolveAliasedValue(
     targetValuesByMode[modeId],
@@ -179,6 +209,11 @@ export const variablesToTokens = async (
         figmaValuesByMode.get(variable.id) ?? resolveValuesByMode(variable);
       let missingVariables = 0;
       let figmaReadFailures = 0;
+      // Figma's values are only used when they are keyed by this
+      // extension's modes; others are left to the plugin's own resolution
+      const extensionModeIds = extension.modes.map((mode) => mode.modeId);
+      let figmaOtherModes = 0;
+      let figmaOtherModeIds: string[] = [];
 
       for (const variableId of extension.variableIds ?? []) {
         const variable = variablesById.get(variableId);
@@ -189,10 +224,22 @@ export const variablesToTokens = async (
 
         if (resolver.getValuesByModeForCollection) {
           try {
-            figmaValuesByMode.set(
-              variable.id,
-              await resolver.getValuesByModeForCollection(variable, extension)
-            );
+            const values =
+              (await resolver.getValuesByModeForCollection(
+                variable,
+                extension
+              )) ?? {};
+
+            if (
+              extensionModeIds.some((modeId) => values[modeId] !== undefined)
+            ) {
+              figmaValuesByMode.set(variable.id, values);
+            } else {
+              figmaOtherModes++;
+              if (figmaOtherModes === 1) {
+                figmaOtherModeIds = Object.keys(values);
+              }
+            }
           } catch {
             figmaReadFailures++;
           }
@@ -210,6 +257,20 @@ export const variablesToTokens = async (
         warn(
           resolver,
           `[tokens-bruecke] Figma could not read the values of ${figmaReadFailures} variable(s) in extended collection "${extension.name}": they were resolved from its overrides instead.`,
+          'extended-figma-read-failed'
+        );
+      }
+
+      if (figmaOtherModes > 0) {
+        warn(
+          resolver,
+          `[tokens-bruecke] Figma gave values for other modes (${
+            figmaOtherModeIds.join(', ') || 'none'
+          }) than those of extended collection "${
+            extension.name
+          }" (${extensionModeIds.join(
+            ', '
+          )}) for ${figmaOtherModes} variable(s): they were resolved from its overrides instead.`,
           'extended-figma-read-failed'
         );
       }
@@ -238,12 +299,37 @@ export const variablesToTokens = async (
         resolver,
         `[tokens-bruecke] Skipped variable "${variable.name}" (${
           variable.resolvedType
-        }): ${error?.message ?? error}. Values: ${JSON.stringify(
-          variable.valuesByMode
-        )}`,
+        }): ${error?.message ?? error}. ${describeValues(entry)}`,
         'skipped-variable'
       );
     }
+  }
+
+  /**
+   * The values the export read for a skipped variable, and the modes of its
+   * collection, so a bug report shows where they don't match.
+   */
+  function describeValues({
+    variable,
+    collection,
+    valuesByModeOf,
+  }: VariableEntry) {
+    let values: unknown;
+    try {
+      values = valuesByModeOf(variable);
+    } catch {
+      values = variable.valuesByMode;
+    }
+
+    if (!collection) {
+      return `Values: ${JSON.stringify(values)}`;
+    }
+
+    const modeIds = collection.modes.map((mode) => mode.modeId).join(', ');
+
+    return `Values: ${JSON.stringify(values)}. Collection "${
+      collection.name
+    }": modes ${modeIds}, default ${collection.defaultModeId}`;
   }
 
   async function addVariable({
@@ -299,9 +385,8 @@ export const variablesToTokens = async (
         aliasResolver
       );
 
-    const defaultValue = await getValue(
-      modeIds.indexOf(collectionDefaultModeId)
-    );
+    const defaultModeId = getDefaultModeId(collection, valuesByMode);
+    const defaultValue = await getValue(modeIds.indexOf(defaultModeId));
 
     // console.log("defaultValue", defaultValue);
 
@@ -336,11 +421,11 @@ export const variablesToTokens = async (
     const rawDefaultValue =
       variable.resolvedType === 'EASING'
         ? await resolveAliasedValue(
-            valuesByMode[collectionDefaultModeId],
+            valuesByMode[defaultModeId],
             aliasResolver,
             valuesByModeOf
           )
-        : valuesByMode[collectionDefaultModeId];
+        : valuesByMode[defaultModeId];
 
     const tokenType = normalizeType(
       variable.resolvedType,
