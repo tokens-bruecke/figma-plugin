@@ -8,6 +8,7 @@ import Container from '@app/container';
 import { sanitizeMultiTenantConfig } from '@app/controller/storageConfig';
 import { defaultPluginEnvironment } from '@app/pluginEnvironment';
 import { getTokens } from '@common/export';
+import { previewImport } from '@common/transform/previewImport';
 import { FileResolver } from '@cli/fileResolver';
 
 import { demoSnapshot } from './demoSnapshot';
@@ -98,6 +99,16 @@ window.addEventListener('message', async (event) => {
       reply({ type: 'setTokens', tokens, role: msg.role, server: msg.server });
       break;
     }
+
+    case 'previewImport':
+      reply({
+        type: 'importPreview',
+        preview: await previewImport(
+          msg.tokens,
+          new FileResolver(demoSnapshot as any, () => {})
+        ),
+      });
+      break;
 
     case 'resizeUIHeight':
       frameHeight = Math.round(msg.height);

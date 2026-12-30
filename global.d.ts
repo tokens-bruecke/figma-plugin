@@ -202,22 +202,63 @@ interface PluginTokenI {
 
 type ServerType = keyof ServerSettingsI;
 
+/** A value of the import preview, as text and, for colors, as CSS */
+interface ImportPreviewValueI {
+  text: string;
+  color?: string;
+}
+
+interface ImportPreviewVariableI {
+  name: string;
+  /** Only the modes that change. `mode` is left out with a single mode */
+  values: {
+    mode?: string;
+    /** Left out for a new variable */
+    before?: ImportPreviewValueI;
+    after: ImportPreviewValueI;
+  }[];
+  details: ('description' | 'scopes' | 'codeSyntax')[];
+}
+
+interface ImportPreviewCollectionI {
+  name: string;
+  isNew: boolean;
+  renamedMode?: { from: string; to: string };
+  addedModes: string[];
+  added: ImportPreviewVariableI[];
+  changed: ImportPreviewVariableI[];
+  unchangedCount: number;
+  /** Variables of the collection without a token. An import keeps them */
+  notInFile: string[];
+}
+
+interface ImportPreviewI {
+  collections: ImportPreviewCollectionI[];
+  /** Tokens the import skips, and why */
+  issues: string[];
+}
+
 interface TokensMessageI {
   type:
     | 'getTokens'
     | 'setTokens'
     | 'tokensError'
+    | 'previewImport'
+    | 'importPreview'
+    | 'importPreviewError'
     | 'importTokens'
     | 'importResult';
   tokens: any;
   role: 'preview' | 'push' | 'download' | 'import';
   server: ServerType[];
-  /** Why the export failed, with `tokensError` */
+  /** Why it failed, with `tokensError` and `importPreviewError` */
   message?: string;
   /** What the export skipped or could not resolve, with `setTokens` */
   warnings?: string[];
   /** The kinds of those warnings (`WARNING_KINDS`), counted by the UI */
   warningKinds?: string[];
+  /** What the import would do, with `importPreview` */
+  preview?: ImportPreviewI;
   result?: {
     success: boolean;
     message: string;

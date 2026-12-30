@@ -98,6 +98,29 @@ const serverScene = (id, label) => ({
   },
 });
 
+const color = (value, dark) => ({
+  $type: 'color',
+  $value: value,
+  $extensions: { mode: { Light: value, Dark: dark } },
+});
+const space = (value) => ({
+  $type: 'dimension',
+  $value: { value, unit: 'px' },
+});
+
+// Compared with demoSnapshot.ts: some values changed, some tokens added
+const reviewedTokens = {
+  Theme: {
+    text: { primary: color('{Core.color.gray.80}', '{Core.color.gray.0}') },
+    accent: {
+      default: color('{Core.color.blue.50}', '{Core.color.blue.30}'),
+      hover: color('{Core.color.blue.60}', '#99d6ff'),
+      pressed: color('{Core.color.blue.70}', '{Core.color.blue.10}'),
+    },
+  },
+  Spacing: { space: { 4: space(4), 8: space(8), 12: space(10), 64: space(64) } },
+};
+
 export const scenes = {
   // Hero and "Show output": settings next to the generated JSON
   overview: {
@@ -215,17 +238,20 @@ export const scenes = {
     },
   },
 
-  // Import mode with a GitHub server. The GitHub API is stubbed: the pull
-  // lists three collection files
+  // Import mode with a GitHub server
   'pull-from-git': {
-    profiles: {
-      default: profile({
-        splitByCollection: true,
-        servers: only('github'),
-      }),
-    },
+    profiles: { default: profile({ servers: only('github') }) },
     steps: async (page) => {
-      const collections = ['Primitives', 'Semantic', 'Motion'];
+      await page.getByText('Import', { exact: true }).first().click();
+      await page.mouse.move(0, 0);
+    },
+  },
+
+  // The review of a pull. The GitHub API is stubbed with tokens that differ
+  // a little from the variables of the demo file
+  'import-preview': {
+    profiles: { default: profile({ servers: only('github') }) },
+    steps: async (page) => {
       const cors = {
         'access-control-allow-origin': '*',
         'access-control-allow-headers': '*',
@@ -249,26 +275,22 @@ export const scenes = {
         if (url.includes('/git/trees/')) {
           return reply({
             truncated: false,
-            tree: collections.map((name) => ({
-              path: `tokens/${name}.tokens.json`,
-              type: 'blob',
-              sha: name,
-            })),
+            tree: [
+              { path: 'tokens/design.tokens.json', type: 'blob', sha: 'file' },
+            ],
           });
         }
-        const name = url.slice(url.lastIndexOf('/') + 1);
         return reply({
           encoding: 'base64',
-          content: Buffer.from(JSON.stringify({ [name]: {} })).toString(
+          content: Buffer.from(JSON.stringify(reviewedTokens)).toString(
             'base64'
           ),
         });
       });
       await page.getByText('Import', { exact: true }).first().click();
       await page.getByRole('button', { name: 'Pull from GitHub' }).click();
-      // Out of the icon, so its hover doesn't show
       await page.mouse.move(0, 0);
-      await page.getByText(/^Import 3 files/).waitFor();
+      await page.getByText('Review import', { exact: true }).waitFor();
     },
   },
 

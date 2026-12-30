@@ -1,8 +1,11 @@
 /**
  * Opens a file picker and reads JSON tokens file
- * @returns Promise with parsed JSON data or null if cancelled/error
+ * @returns Promise with the file name and the parsed JSON, or null if cancelled
  */
-export const importTokensFile = (): Promise<any> => {
+export const importTokensFile = (): Promise<{
+  name: string;
+  tokens: any;
+} | null> => {
   return new Promise((resolve, reject) => {
     // Create file input element
     const input = document.createElement('input');
@@ -21,7 +24,7 @@ export const importTokensFile = (): Promise<any> => {
       try {
         const text = await file.text();
         const data = JSON.parse(text);
-        resolve(data);
+        resolve({ name: file.name, tokens: data });
       } catch (error) {
         reject(new Error(`Failed to parse JSON file: ${error.message}`));
       }

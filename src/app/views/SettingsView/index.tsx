@@ -27,6 +27,7 @@ import { ServerSettingsView } from '@app/views/ServerSettingsView';
 import { getServerSummary } from '@app/views/ServerSettingsView/providers';
 import { ProfileDetailView } from '@app/views/ProfileDetailView';
 import { NewProfileView } from '@app/views/NewProfileView';
+import { ImportPreviewView } from '@app/views/ImportPreviewView';
 
 import { pushToJSONBin } from '@app/api/servers/pushToJSONBin';
 import { pushToGithub } from '@app/api/servers/pushToGithub';
@@ -35,11 +36,7 @@ import { pushToGitlab } from '@app/api/servers/pushToGitlab';
 import { gitlabMergeRequest } from '@app/api/servers/gitlabMergeRequest';
 import { pushToCustomURL } from '@app/api/servers/pushToCustomURL';
 
-import {
-  PullResultI,
-  getPulledCollections,
-  isGitServer,
-} from '@app/api/servers/pullFromGit';
+import { isGitServer } from '@app/api/servers/pullFromGit';
 import {
   getServerPullSource,
   pullFromServer,
@@ -56,6 +53,16 @@ type StyleListItemType = {
   label: string;
   icon: JSX.Element;
 };
+
+/** Tokens to import, once their review is confirmed */
+export interface PendingImportI {
+  /** One tokens document, or several, e.g. pulled files */
+  tokens: any;
+  /** Where they come from, shown in the review */
+  source: string;
+  /** Set for a pull */
+  server?: ServerType;
+}
 
 interface ViewProps {
   JSONsettingsConfig: JSONSettingsConfigI;
@@ -79,8 +86,13 @@ interface ViewProps {
   onResetHeight: () => void;
   /** Undefined where the import can't run (Dev Mode) */
   onImportTokens?: () => Promise<void>;
-  /** Imports tokens documents, e.g. pulled files. Undefined in Dev Mode */
-  onImportTokenDocuments?: (tokens: any[]) => void;
+  /** Opens the review of tokens to import. Undefined in Dev Mode */
+  onReviewImport?: (pendingImport: PendingImportI) => void;
+  onConfirmImport: () => void;
+  onCancelImport: () => void;
+  /** What the import under review would change */
+  importPreview: ImportPreviewI | null;
+  importSource: string;
   isImporting: boolean;
   /** The file has no variables yet: open on Import, where they come from */
   hasNoVariables?: boolean;
@@ -225,7 +237,11 @@ export const SettingsView = (props: ViewProps) => {
     onResizeHeight,
     onResetHeight,
     onImportTokens,
-    onImportTokenDocuments,
+    onReviewImport,
+    onConfirmImport,
+    onCancelImport,
+    importPreview,
+    importSource,
     isImporting,
     hasNoVariables = false,
     variableCollections,
@@ -252,11 +268,7 @@ export const SettingsView = (props: ViewProps) => {
     useState(false);
   // The server whose files are being fetched
   const [pullingServer, setPullingServer] = useState<ServerType | null>(null);
-  // Fetched files waiting for the user to confirm the import
-  const [pendingPull, setPendingPull] = useState<
-    (PullResultI & { server: ServerType }) | null
-  >(null);
-  // The server whose pulled files are being imported
+  // The server whose pulled files are being reviewed or imported
   const [importingServer, setImportingServer] = useState<ServerType | null>(
     null
   );
@@ -410,7 +422,7 @@ export const SettingsView = (props: ViewProps) => {
 
   // Every server can be pulled from. None where the import can't run (Dev
   // Mode)
-  const pullServers = onImportTokenDocuments
+  const pullServers = onReviewImport
     ? enabledServers
         .filter((server) => !isPushOnly(server.id))
         .map((server) => ({
@@ -427,7 +439,6 @@ export const SettingsView = (props: ViewProps) => {
     pullingServer === server || (isImporting && importingServer === server);
 
   const handlePull = async (server: ServerType) => {
-    setPendingPull(null);
     setPullingServer(server);
 
     try {
@@ -437,7 +448,14 @@ export const SettingsView = (props: ViewProps) => {
         JSONsettingsConfig.servers,
         getSplitOptions(JSONsettingsConfig)
       );
-      setPendingPull({ ...result, server });
+      const count = result.files.length;
+
+      setImportingServer(server);
+      onReviewImport?.({
+        tokens: result.files.map((file) => file.tokens),
+        source: count > 1 ? `${result.source} (${count} files)` : result.source,
+        server,
+      });
     } catch (error) {
       console.error('Pull error:', error);
       // Only the server type, never the error, which can name the repository
@@ -451,32 +469,6 @@ export const SettingsView = (props: ViewProps) => {
       setPullingServer(null);
     }
   };
-
-  const confirmPull = () => {
-    if (!pendingPull || !onImportTokenDocuments) return;
-
-    track(`/pull/${pendingPull.server}`);
-    setImportingServer(pendingPull.server);
-    onImportTokenDocuments(pendingPull.files.map((file) => file.tokens));
-    setPendingPull(null);
-  };
-
-  const pendingPullSummary = (() => {
-    if (!pendingPull) return '';
-
-    const count = pendingPull.files.length;
-    const collections = getPulledCollections(pendingPull.files);
-    const names =
-      collections.length > 3
-        ? `${collections.slice(0, 3).join(', ')} and ${
-            collections.length - 3
-          } more`
-        : collections.join(', ');
-
-    return `Import ${count} ${count === 1 ? 'file' : 'files'}${
-      names ? ` (${names})` : ''
-    } from ${pendingPull.source}?`;
-  })();
 
   const getTokensForPush = () => {
     setIsPushing(true);
@@ -1389,25 +1381,6 @@ export const SettingsView = (props: ViewProps) => {
           )}
 
           {isPullCollectionRowShown && collectionsRow}
-
-          {pendingPull && (
-            <Stack hasLeftRightPadding={false} gap="var(--space-extra-small)">
-              <Text className={styles.pullSummary}>{pendingPullSummary}</Text>
-              <Stack
-                hasLeftRightPadding={false}
-                direction="row"
-                gap="var(--space-extra-small)"
-                className={styles.pullActions}
-              >
-                <Button
-                  label="Cancel"
-                  secondary
-                  onClick={() => setPendingPull(null)}
-                />
-                <Button label="Import" onClick={confirmPull} />
-              </Stack>
-            </Stack>
-          )}
         </Stack>
       </Panel>
 
@@ -1496,6 +1469,18 @@ export const SettingsView = (props: ViewProps) => {
           setJSONsettingsConfig={setJSONsettingsConfig}
           setCurrentView={setCurrentView}
           openAdvancedSettings={() => openAdvancedSettings('downloadSettings')}
+        />
+      );
+    }
+
+    if (currentView === 'importPreview' && importPreview) {
+      return (
+        <ImportPreviewView
+          preview={importPreview}
+          source={importSource}
+          isImporting={isImporting}
+          onImport={onConfirmImport}
+          onCancel={onCancelImport}
         />
       );
     }

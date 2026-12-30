@@ -113,9 +113,9 @@ JSONBin and a custom URL hold the whole export in one document, so the collectio
 - **Collections:** the files of collections unchecked under [Collections to push](#collections-to-push) are not read. A pull doesn't change what a push leaves alone. The Import tab shows the same **Collections** row.
 - **Aliases:** all files are imported together, so an alias into a collection from another file resolves whatever order the files come in.
 
-The plugin fetches the files first and asks before it changes anything. Click **Import** to write them into the variables, or **Cancel**.
+The plugin fetches the files first and shows [what they would change](/getting-started/export-and-import#review-before-importing). Click **Import** to write the changes into the variables, or **Cancel**.
 
-<Screenshot name="pull-from-git" alt="The Import tab with a GitHub server, asking to import 3 files from acme/design-tokens · main" />
+<Screenshot name="pull-from-git" alt="The Import tab with a GitHub server that pulls from acme/design-tokens · main" />
 
 A pull from a Git server uses the access token of the server's settings. Reading is enough for it: **Contents: Read** on GitHub, `read_api` and the Reporter role on GitLab. A token that can only read pulls, but can't push; open the server on the Import tab and check **Use for pulling only**, so **Test connection** doesn't ask for write access. A pull only reads from the server and runs in Figma Design only, not in [Dev Mode](/plugin/dev-mode).
 

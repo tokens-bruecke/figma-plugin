@@ -150,13 +150,6 @@
   flex: 1;
 }
 
-// The question before a pulled import, above its Cancel and Import buttons
-.pullSummary {
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-  padding: 0 var(--space-extra-small);
-}
-
 // Keeps a click on Pull from opening the server's settings
 // Like the kit's IconButton, which takes no label or tooltip
 .pullIconButton {
@@ -233,11 +226,6 @@
 // Starts with the "Pull from server" heading above it
 .pullHint {
   padding: 0 var(--space-extra-small);
-}
-
-.pullActions {
-  justify-content: flex-end;
-  padding-right: var(--space-extra-small);
 }
 
 // Inset like the labels and full-width buttons below, so the text starts

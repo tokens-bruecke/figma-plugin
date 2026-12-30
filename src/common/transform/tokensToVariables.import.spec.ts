@@ -447,7 +447,7 @@ describe('tokensToVariables with composed colors', () => {
     const result = await tokensToVariables(tokens, existing);
 
     expect(result.errors).toEqual([]);
-    expect(result.variablesUpdated).toBe(1);
+    expect(result.variablesUpdated).toBe(0);
     expect(byName('heading').scopes).toEqual(['FONT_FAMILY', 'TEXT_CONTENT']);
   });
 
@@ -614,10 +614,10 @@ describe('tokensToVariables references and existing variables', () => {
       id: byName('blue').id,
     });
 
-    // Importing again updates the same variables
+    // Importing again finds the same variables and has nothing to change
     const again = await tokensToVariables(tokens, fileResolver);
     expect(again.errors).toEqual([]);
-    expect(again.variablesUpdated).toBe(2);
+    expect(again.variablesUpdated).toBe(0);
     expect(fake._variables).toHaveLength(2);
 
     // The message starts each sentence with a capital
@@ -625,7 +625,7 @@ describe('tokensToVariables references and existing variables', () => {
       'Successfully imported tokens. Created 1 collection(s), created 2 variable(s).'
     );
     expect(again.message).toBe(
-      'Successfully imported tokens. Updated 2 variable(s).'
+      'Successfully imported tokens. No variables changed.'
     );
   });
 

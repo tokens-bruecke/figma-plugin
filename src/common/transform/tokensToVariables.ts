@@ -7,6 +7,7 @@ import {
   toComposedColorObject,
 } from './color/composeColor';
 import { FONT_VARIATIONS_SCOPE } from './fontWeightScopes';
+import { ImportChanges } from './importChanges';
 import { isOpacityScope } from './opacityScopes';
 import { ROOT_TOKEN_KEY } from './rootTokens';
 import { toTokenName } from './tokenName';
@@ -17,10 +18,26 @@ interface ImportResult {
   message: string;
   collectionsCreated: number;
   variablesCreated: number;
+  /** Existing variables that ended up different, not every one matched */
   variablesUpdated: number;
   errors: string[];
   /** Color aliases with a separate opacity this Figma version refused to write. */
   composedColorsRejected: number;
+}
+
+/** The part of `figma.variables` the import writes with */
+export type ImportVariablesApiI = Pick<
+  PluginAPI['variables'],
+  | 'createVariable'
+  | 'createVariableCollection'
+  | 'getVariableCollectionByIdAsync'
+>;
+
+interface ImportOptionsI {
+  /** Defaults to Figma's own. The preview passes a copy in memory */
+  api?: ImportVariablesApiI;
+  /** Collects what the import does */
+  changes?: ImportChanges;
 }
 
 /**
@@ -720,6 +737,8 @@ interface SetValueContext {
  * runtime has accepted so far; one the runtime still rejects is left
  * untouched and counted, so the import result can point at the Figma issue
  * instead of silently degrading the token.
+ *
+ * Returns whether the value was written.
  */
 const setVariableValue = (
   variable: Variable,
@@ -727,7 +746,7 @@ const setVariableValue = (
   figmaValue: VariableValue | ComposedColorValue,
   label: string,
   context: SetValueContext
-) => {
+): boolean => {
   const trySet = (value: any): string | null => {
     try {
       variable.setValueForMode(modeId, value);
@@ -742,7 +761,7 @@ const setVariableValue = (
     if (error) {
       context.errors.push(`Failed to set value for ${label}: ${error}`);
     }
-    return;
+    return !error;
   }
 
   const parts = getComposedColorParts(figmaValue);
@@ -762,7 +781,7 @@ const setVariableValue = (
     }
     // Some clients drop the value without throwing: verify it actually stuck.
     if (isComposedColor(variable.valuesByMode?.[modeId])) {
-      return;
+      return true;
     }
     reason = 'the value was ignored by setValueForMode';
   }
@@ -771,6 +790,7 @@ const setVariableValue = (
   context.errors.push(
     `Skipped ${label}: this Figma version cannot write color aliases with a separate opacity (${reason}). Update Figma to the latest version and import again. See ${COMPOSED_COLOR_ISSUE_URL}`
   );
+  return false;
 };
 
 /** The name Figma gives the only mode of a new collection */
@@ -784,7 +804,11 @@ const FIGMA_DEFAULT_MODE_NAME = 'Mode 1';
  */
 export const tokensToVariables = async (
   tokensData: any | any[],
-  resolver: IResolver
+  resolver: IResolver,
+  {
+    api = typeof figma !== 'undefined' ? figma.variables : undefined,
+    changes = new ImportChanges(),
+  }: ImportOptionsI = {}
 ): Promise<ImportResult> => {
   const documents: any[] = (
     Array.isArray(tokensData) ? tokensData : [tokensData]
@@ -873,6 +897,7 @@ export const tokensToVariables = async (
     // Values referencing variables that do not exist yet (typically in a
     // collection imported later). They are set once every variable exists.
     const deferredValues: Array<{
+      collection: VariableCollection;
       variable: Variable;
       modeId: string;
       value: any;
@@ -906,6 +931,26 @@ export const tokensToVariables = async (
     // e.g. the second mode file of a new collection
     const knownCollections = [...existingCollections];
 
+    // What the variables of extended collections hold in the extension's
+    // modes, by collection and variable id. Not part of `valuesByMode`
+    const extensionValues = new Map<string, Variable['valuesByMode']>();
+
+    const writeValue = (
+      collection: VariableCollection,
+      variable: Variable,
+      modeId: string,
+      value: VariableValue | ComposedColorValue,
+      label: string
+    ) => {
+      const before =
+        extensionValues.get(`${collection.id}/${variable.id}`)?.[modeId] ??
+        variable.valuesByMode?.[modeId];
+
+      if (setVariableValue(variable, modeId, value, label, result)) {
+        changes.value(collection, variable, modeId, before, value);
+      }
+    };
+
     // Process each collection
     for (const { collectionName, collectionData, document } of collections) {
       try {
@@ -919,25 +964,22 @@ export const tokensToVariables = async (
         // Check if collection already exists
         let collection =
           knownCollections.find((c) => c.name === figmaCollectionName) ??
-          knownCollections.find((c) => c.name === collectionName);
+          knownCollections.find((c) => c.name === collectionName) ??
+          // Without the meta, "1- Core" is still the export of "1. Core".
+          // Its variables are looked up under that name too
+          knownCollections.find((c) => toTokenName(c.name) === collectionName);
 
         // A collection an earlier document changed: read its current modes
-        if (
-          collection &&
-          documents.length > 1 &&
-          typeof figma !== 'undefined'
-        ) {
+        if (collection && documents.length > 1 && api) {
           collection =
-            (await figma.variables.getVariableCollectionByIdAsync(
-              collection.id
-            )) ?? collection;
+            (await api.getVariableCollectionByIdAsync(collection.id)) ??
+            collection;
         }
 
         // Create collection if it doesn't exist (only possible in plugin context)
-        if (!collection && typeof figma !== 'undefined') {
+        if (!collection && api) {
           try {
-            collection =
-              figma.variables.createVariableCollection(figmaCollectionName);
+            collection = api.createVariableCollection(figmaCollectionName);
             knownCollections.push(collection);
             result.collectionsCreated++;
             isNewCollection = true;
@@ -953,6 +995,11 @@ export const tokensToVariables = async (
           );
           continue;
         }
+
+        const collectionChange = changes.collection(
+          collection,
+          isNewCollection
+        );
 
         // Extract all tokens from this collection
         const tokens = extractTokens(collectionData, [], collectionName).map(
@@ -1007,12 +1054,7 @@ export const tokensToVariables = async (
         }
 
         // Create modes if they don't exist (only in plugin context)
-        if (
-          modesData.size > 0 &&
-          !isExtension &&
-          typeof figma !== 'undefined' &&
-          collection
-        ) {
+        if (modesData.size > 0 && !isExtension && api && collection) {
           const modeNames = Array.from(modesData.keys());
 
           // A new collection comes with one placeholder mode, which becomes
@@ -1027,7 +1069,11 @@ export const tokensToVariables = async (
           if (hasPlaceholderMode) {
             try {
               // Rename the default mode to the first mode from tokens
+              const from = collection.modes[0].name;
               collection.renameMode(collection.modes[0].modeId, firstModeName);
+              if (!isNewCollection) {
+                collectionChange.renamedMode = { from, to: firstModeName };
+              }
             } catch (error) {
               result.errors.push(
                 `Failed to rename default mode to "${firstModeName}": ${error.message}`
@@ -1044,6 +1090,7 @@ export const tokensToVariables = async (
               try {
                 // Add a new mode to the collection
                 collection.addMode(modeName);
+                collectionChange.addedModes.push(modeName);
               } catch (error) {
                 result.errors.push(
                   `Failed to create mode "${modeName}" in collection "${collectionName}": ${error.message}`
@@ -1053,8 +1100,9 @@ export const tokensToVariables = async (
           }
 
           // Refresh collection reference to get updated modes
-          const updatedCollection =
-            await figma.variables.getVariableCollectionByIdAsync(collection.id);
+          const updatedCollection = await api.getVariableCollectionByIdAsync(
+            collection.id
+          );
           if (updatedCollection) {
             collection = updatedCollection;
           }
@@ -1067,7 +1115,7 @@ export const tokensToVariables = async (
           fileModeName &&
           modesData.size === 0 &&
           !(isExtension && missingModes.length > 0) &&
-          typeof figma !== 'undefined' &&
+          api &&
           collection
         ) {
           try {
@@ -1076,11 +1124,11 @@ export const tokensToVariables = async (
                 collection.renameMode(collection.modes[0].modeId, fileModeName);
               } else {
                 collection.addMode(fileModeName);
+                collectionChange.addedModes.push(fileModeName);
               }
               collection =
-                (await figma.variables.getVariableCollectionByIdAsync(
-                  collection.id
-                )) ?? collection;
+                (await api.getVariableCollectionByIdAsync(collection.id)) ??
+                collection;
             }
             valueModeId = collection.modes.find(
               (m) => m.name === fileModeName
@@ -1108,16 +1156,20 @@ export const tokensToVariables = async (
             const tokenCodeSyntax = getTokenCodeSyntax(token);
             let tokenScopes = getTokenScopes(token);
 
-            if (!tokenType) {
-              result.errors.push(`Token at path "${path}" is missing type`);
-              continue;
-            }
-
             const fullPath = `${collectionName}/${path}`;
 
             // Check if variable already exists
             let variable = variableMap.get(fullPath);
             const isExisting = !!variable;
+
+            if (!tokenType) {
+              if (variable) {
+                changes.variable(collection, variable).isSkipped = true;
+              }
+              result.errors.push(`Token at path "${path}" is missing type`);
+              continue;
+            }
+
             tokenType = resolveTypeForExistingVariable(
               tokenType,
               token,
@@ -1137,6 +1189,7 @@ export const tokensToVariables = async (
                 ['FLOAT', 'STRING'].includes(variable?.resolvedType));
 
             if (isExisting && !fitsVariable) {
+              changes.variable(collection, variable).isSkipped = true;
               result.errors.push(
                 `Variable "${path}" is ${variable.resolvedType} in Figma, but the token is ${figmaType} (${tokenType}): skipped. Rename or delete the variable to import this token.`
               );
@@ -1150,19 +1203,16 @@ export const tokensToVariables = async (
               continue;
             }
 
-            if (!variable && typeof figma !== 'undefined' && collection) {
+            if (!variable && api && collection) {
               // Create new variable - pass collection object, not ID
-              variable = figma.variables.createVariable(
-                path,
-                collection,
-                figmaType
-              );
+              variable = api.createVariable(path, collection, figmaType);
 
               variableMap.set(fullPath, variable);
               result.variablesCreated++;
-            } else if (isExisting) {
-              result.variablesUpdated++;
             }
+
+            const change =
+              variable && changes.variable(collection, variable, !isExisting);
 
             // Leave the scopes of an existing variable alone
             if (!isExisting && !tokenScopes) {
@@ -1173,6 +1223,9 @@ export const tokensToVariables = async (
             // its root collection
             if (variable && !isExtension) {
               if (tokenDescription) {
+                if (variable.description !== tokenDescription) {
+                  change.details.add('description');
+                }
                 variable.description = tokenDescription;
               }
 
@@ -1183,10 +1236,16 @@ export const tokensToVariables = async (
                   const value = tokenCodeSyntax[platform];
 
                   try {
+                    const previous = variable.codeSyntax?.[platform];
+
                     if (typeof value === 'string' && value) {
                       variable.setVariableCodeSyntax(platform, value);
-                    } else if (variable.codeSyntax?.[platform]) {
+                    } else if (previous) {
                       variable.removeVariableCodeSyntax(platform);
+                    }
+
+                    if ((previous || '') !== (value || '')) {
+                      change.details.add('codeSyntax');
                     }
                   } catch (error) {
                     result.errors.push(
@@ -1215,8 +1274,16 @@ export const tokensToVariables = async (
                 const validScopes = tokenScopes.filter(isValidVariableScope);
                 // An empty list hides the variable from every picker
                 if (validScopes.length > 0 || tokenScopes.length === 0) {
+                  const previous = [...(variable.scopes ?? [])];
                   try {
                     variable.scopes = validScopes;
+                    // Their order means nothing
+                    if (
+                      previous.length !== validScopes.length ||
+                      previous.some((scope) => !validScopes.includes(scope))
+                    ) {
+                      change.details.add('scopes');
+                    }
                   } catch (error) {
                     // e.g. an older runtime that does not know `COLOR_OPACITY`
                     result.errors.push(
@@ -1253,9 +1320,22 @@ export const tokensToVariables = async (
           isExisting,
         } of createdVariables) {
           try {
+            if (isExtension && resolver.getValuesByModeForCollection) {
+              const key = `${collection.id}/${variable.id}`;
+              if (!extensionValues.has(key)) {
+                extensionValues.set(
+                  key,
+                  await resolver.getValuesByModeForCollection(
+                    variable,
+                    collection
+                  )
+                );
+              }
+            }
+
             const tokenValue = getTokenValue(token);
 
-            if (typeof figma !== 'undefined') {
+            if (api) {
               // `$value` is the value of the default mode
               const defaultModeId =
                 valueModeId ??
@@ -1284,6 +1364,7 @@ export const tokensToVariables = async (
 
                 if (hasUnresolvedReference(figmaValue)) {
                   deferredValues.push({
+                    collection,
                     variable,
                     modeId: defaultModeId,
                     value: tokenValue,
@@ -1291,12 +1372,12 @@ export const tokensToVariables = async (
                     path: `${collectionName}/${path}`,
                   });
                 } else {
-                  setVariableValue(
+                  writeValue(
+                    collection,
                     variable,
                     defaultModeId,
                     figmaValue,
-                    `variable "${path}"`,
-                    result
+                    `variable "${path}"`
                   );
                 }
               }
@@ -1316,6 +1397,7 @@ export const tokensToVariables = async (
 
                     if (hasUnresolvedReference(modeValue)) {
                       deferredValues.push({
+                        collection,
                         variable,
                         modeId: mode.modeId,
                         value: modes[modeName],
@@ -1325,12 +1407,12 @@ export const tokensToVariables = async (
                       continue;
                     }
 
-                    setVariableValue(
+                    writeValue(
+                      collection,
                       variable,
                       mode.modeId,
                       modeValue,
-                      `mode "${modeName}" in variable "${path}"`,
-                      result
+                      `mode "${modeName}" in variable "${path}"`
                     );
                   }
                 }
@@ -1351,7 +1433,14 @@ export const tokensToVariables = async (
 
     // Third pass: set the values whose references could not be resolved
     // before, now that every variable from every collection exists.
-    for (const { variable, modeId, value, type, path } of deferredValues) {
+    for (const {
+      collection,
+      variable,
+      modeId,
+      value,
+      type,
+      path,
+    } of deferredValues) {
       try {
         const figmaValue = convertTokenValueToFigmaValue(
           value,
@@ -1364,7 +1453,7 @@ export const tokensToVariables = async (
           );
           continue;
         }
-        setVariableValue(variable, modeId, figmaValue, `"${path}"`, result);
+        writeValue(collection, variable, modeId, figmaValue, `"${path}"`);
       } catch (error) {
         result.errors.push(
           `Failed to resolve alias for "${path}": ${error.message}`
@@ -1373,6 +1462,7 @@ export const tokensToVariables = async (
     }
 
     result.success = true;
+    result.variablesUpdated = changes.countUpdated();
     const parts: string[] = [];
     if (result.collectionsCreated > 0) {
       parts.push(`created ${result.collectionsCreated} collection(s)`);

@@ -26,6 +26,21 @@ A file without variables opens on the Import tab, so you can pull its tokens or 
 
 <Screenshot name="empty" alt="The Import tab of a file without variables" />
 
+### Review before importing
+
+Before anything changes, the plugin shows what the import would do. For each collection it lists:
+
+- **Changed:** variables that get another value, with the value before and after in every mode that differs. Changes of the description, scopes or code syntax are named too
+- **Added:** variables that don't exist yet
+- **Not in the import:** variables of the collection the tokens leave out. They stay as they are; an import never deletes variables
+- New collections and modes, and how many variables stay the same
+
+**Skipped** lists the tokens that can't be imported, and why. Click **Import** to write the changes, or **Cancel** to leave the file as it is. If everything already matches, there is nothing to import.
+
+<Screenshot name="import-preview" alt="The review of an import, listing changed and added variables per collection" />
+
+A color counts as unchanged when it only differs by the rounding of its export. Limits that only Figma knows, such as the number of modes in your plan, are reported after the import.
+
 **Import Features:**
 
 - ✅ Creates variable collections from top-level objects

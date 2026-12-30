@@ -145,18 +145,6 @@ export const selectTokenFiles = (
     .sort();
 };
 
-/** The collections in the pulled files, once each, for the confirmation */
-export const getPulledCollections = (files: PulledFileI[]): string[] =>
-  Array.from(
-    new Set(
-      files.flatMap((file) =>
-        file.tokens && typeof file.tokens === 'object'
-          ? Object.keys(file.tokens).filter((key) => !key.startsWith('$'))
-          : []
-      )
-    )
-  );
-
 /** Parses the fetched files, naming the first one that isn't JSON */
 export const parseTokenFiles = (
   contents: { path: string; content: string }[]
