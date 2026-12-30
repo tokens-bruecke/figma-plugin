@@ -1043,6 +1043,118 @@ describe('tokensToVariables split-by-mode files', () => {
   });
 });
 
+describe('tokensToVariables modes of an existing collection', () => {
+  let fake: ReturnType<typeof createFakeFigma>;
+
+  beforeEach(() => {
+    fake = createFakeFigma();
+    vi.stubGlobal('figma', fake);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const fileResolver = {
+    getLocalVariableCollections: async () => [...fake._collections],
+    getLocalVariables: async () => [...fake._variables],
+  } as unknown as IResolver;
+
+  // A "Theme" collection with one number variable, `bg`
+  const createTheme = (values: Record<string, number>) => {
+    const theme = fake.variables.createVariableCollection('Theme');
+    const [first, ...others] = Object.keys(values);
+    theme.renameMode(theme.modes[0].modeId, first);
+    others.forEach((name) => theme.addMode(name));
+    const bg = fake.variables.createVariable('bg', theme, 'FLOAT');
+    theme.modes.forEach((m) => bg.setValueForMode(m.modeId, values[m.name]));
+    return { theme, bg };
+  };
+
+  // Like the export: `$value` is the value of the first mode
+  const themeTokens = (mode: Record<string, number>, name = 'bg') => ({
+    Theme: {
+      [name]: {
+        $type: 'number',
+        $value: Object.values(mode)[0],
+        $extensions: { mode },
+      },
+    },
+  });
+
+  const modesOf = ({ theme, bg }: ReturnType<typeof createTheme>) =>
+    theme.modes.map((m) => [m.name, bg.valuesByMode[m.modeId]]);
+
+  test('matches modes by name when the file lists them in another order', async () => {
+    const existing = createTheme({ Light: 1, Dark: 2 });
+
+    const result = await tokensToVariables(
+      themeTokens({ Dark: 20, Light: 10 }),
+      fileResolver
+    );
+
+    expect(result.errors).toEqual([]);
+    expect(modesOf(existing)).toEqual([
+      ['Light', 10],
+      ['Dark', 20],
+    ]);
+  });
+
+  test('keeps the default mode when the file only has another mode', async () => {
+    const existing = createTheme({ Light: 1, Dark: 2 });
+
+    const result = await tokensToVariables(
+      themeTokens({ Dark: 20 }),
+      fileResolver
+    );
+
+    expect(result.errors).toEqual([]);
+    expect(modesOf(existing)).toEqual([
+      ['Light', 1],
+      ['Dark', 20],
+    ]);
+  });
+
+  test('adds a mode the collection does not have', async () => {
+    const existing = createTheme({ Light: 1 });
+
+    const result = await tokensToVariables(
+      themeTokens({ Dark: 20 }),
+      fileResolver
+    );
+
+    expect(result.errors).toEqual([]);
+    expect(modesOf(existing)).toEqual([
+      ['Light', 1],
+      ['Dark', 20],
+    ]);
+  });
+
+  test('gives a new variable a value in the default mode too', async () => {
+    const { theme } = createTheme({ Light: 1, Dark: 2 });
+
+    await tokensToVariables(themeTokens({ Dark: 20 }, 'fg'), fileResolver);
+
+    const fg = fake._variables.find((v) => v.name === 'fg');
+    expect(theme.modes.map((m) => fg.valuesByMode[m.modeId])).toEqual([20, 20]);
+  });
+
+  test('renames the untouched "Mode 1" of a fresh collection', async () => {
+    const existing = createTheme({ 'Mode 1': 1 });
+
+    const result = await tokensToVariables(
+      themeTokens({ Light: 10, Dark: 20 }),
+      fileResolver
+    );
+
+    expect(result.errors).toEqual([]);
+    expect(modesOf(existing)).toEqual([
+      ['Light', 10],
+      ['Dark', 20],
+    ]);
+  });
+});
+
 describe('tokensToVariables several documents', () => {
   let fake: ReturnType<typeof createFakeFigma>;
 
