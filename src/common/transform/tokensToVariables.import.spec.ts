@@ -269,14 +269,14 @@ describe('tokensToVariables with composed colors', () => {
       type: 'VARIABLE_ALIAS',
       id: byName('gray').id,
     });
-    // default value + light + dark
-    expect(result.composedColorsRejected).toBe(3);
-    expect(result.errors).toHaveLength(3);
+    // light + dark; the default value is the one of light
+    expect(result.composedColorsRejected).toBe(2);
+    expect(result.errors).toHaveLength(2);
     expect(result.errors[0]).toMatch(
       /^Skipped .*shadow.*: this Figma version cannot write color aliases with a separate opacity \(Composed color variable values are not supported\)\. Update Figma to the latest version and import again\. See https:\/\/github\.com\/figma\/plugin-typings\/issues\/375$/
     );
     expect(result.success).toBe(true);
-    expect(result.message).toMatch(/3 value\(s\) skipped/);
+    expect(result.message).toMatch(/2 value\(s\) skipped/);
     expect(result.message).not.toMatch(/error\(s\)/);
   });
 
@@ -1097,6 +1097,32 @@ describe('tokensToVariables modes of an existing collection', () => {
     expect(modesOf(existing)).toEqual([
       ['Light', 10],
       ['Dark', 20],
+    ]);
+  });
+
+  test('keeps modes apart when an alias resolves only at the end', async () => {
+    const existing = createTheme({ Light: 1, Dark: 2 });
+
+    // "Later" is imported after "Theme", so the alias is written last
+    const result = await tokensToVariables(
+      {
+        Theme: {
+          bg: {
+            $type: 'number',
+            $value: '{Later.size}',
+            $extensions: { mode: { Dark: '{Later.size}', Light: 10 } },
+          },
+        },
+        Later: { size: { $type: 'number', $value: 7 } },
+      },
+      fileResolver
+    );
+
+    const size = fake._variables.find((v) => v.name === 'size');
+    expect(result.errors).toEqual([]);
+    expect(modesOf(existing)).toEqual([
+      ['Light', 10],
+      ['Dark', { type: 'VARIABLE_ALIAS', id: size.id }],
     ]);
   });
 

@@ -1266,17 +1266,16 @@ export const tokensToVariables = async (
                 modes && typeof modes === 'object' ? Object.keys(modes) : [];
 
               // With a mode map, `$value` repeats the value of the file's own
-              // default mode. When the default mode here is another one, which
-              // the token has no value for, an existing variable keeps its value
+              // default mode, which can be another one here. So it is only
+              // written for a new variable that would have no default value
               const defaultModeName = collection!.modes.find(
                 (m) => m.modeId === defaultModeId
               )?.name;
-              const keepsDefaultValue =
-                isExisting &&
-                modeNames.length > 0 &&
-                !modeNames.includes(defaultModeName);
+              const writesDefaultValue =
+                modeNames.length === 0 ||
+                (!isExisting && !modeNames.includes(defaultModeName));
 
-              if (!keepsDefaultValue) {
+              if (writesDefaultValue) {
                 const figmaValue = convertTokenValueToFigmaValue(
                   tokenValue,
                   tokenType,
