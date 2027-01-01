@@ -773,6 +773,9 @@ const setVariableValue = (
   );
 };
 
+/** The name Figma gives the only mode of a new collection */
+const FIGMA_DEFAULT_MODE_NAME = 'Mode 1';
+
 /**
  * Import design tokens and create Figma variables. Takes one tokens document
  * or the documents of a split export, e.g. every file pulled from a
@@ -1012,12 +1015,16 @@ export const tokensToVariables = async (
         ) {
           const modeNames = Array.from(modesData.keys());
 
-          // Check if the first mode needs to be renamed
+          // A new collection comes with one placeholder mode, which becomes
+          // the first mode of the tokens. The modes of an existing collection
+          // are matched by name only: renaming one would overwrite its values
           const firstModeName = modeNames[0];
-          if (
-            collection.modes.length > 0 &&
-            collection.modes[0].name !== firstModeName
-          ) {
+          const hasPlaceholderMode =
+            collection.modes.length === 1 &&
+            (isNewCollection ||
+              collection.modes[0].name === FIGMA_DEFAULT_MODE_NAME) &&
+            !modeNames.includes(collection.modes[0].name);
+          if (hasPlaceholderMode) {
             try {
               // Rename the default mode to the first mode from tokens
               collection.renameMode(collection.modes[0].modeId, firstModeName);
@@ -1028,9 +1035,8 @@ export const tokensToVariables = async (
             }
           }
 
-          // Add any remaining modes
-          for (let i = 1; i < modeNames.length; i++) {
-            const modeName = modeNames[i];
+          // Add the modes the collection doesn't have yet
+          for (const modeName of modeNames) {
             const existingMode = collection.modes.find(
               (m) => m.name === modeName
             );
@@ -1093,6 +1099,7 @@ export const tokensToVariables = async (
           token: any;
           path: string;
           tokenType: string;
+          isExisting: boolean;
         }> = [];
         for (const { path, token } of tokens) {
           try {
@@ -1222,7 +1229,13 @@ export const tokensToVariables = async (
 
             // Store for second pass (value setting)
             if (variable) {
-              createdVariables.push({ variable, token, path, tokenType });
+              createdVariables.push({
+                variable,
+                token,
+                path,
+                tokenType,
+                isExisting,
+              });
             }
           } catch (error) {
             result.errors.push(
@@ -1232,7 +1245,13 @@ export const tokensToVariables = async (
         }
 
         // Second pass: Set values for all variables (now all variables exist for alias resolution)
-        for (const { variable, token, path, tokenType } of createdVariables) {
+        for (const {
+          variable,
+          token,
+          path,
+          tokenType,
+          isExisting,
+        } of createdVariables) {
           try {
             const tokenValue = getTokenValue(token);
 
@@ -1242,34 +1261,49 @@ export const tokensToVariables = async (
                 valueModeId ??
                 collection!.defaultModeId ??
                 collection!.modes[0].modeId;
-              const figmaValue = convertTokenValueToFigmaValue(
-                tokenValue,
-                tokenType,
-                variableMap
-              );
+              const modes = token.$extensions?.mode || token.extensions?.mode;
+              const modeNames =
+                modes && typeof modes === 'object' ? Object.keys(modes) : [];
 
-              if (hasUnresolvedReference(figmaValue)) {
-                deferredValues.push({
-                  variable,
-                  modeId: defaultModeId,
-                  value: tokenValue,
-                  type: tokenType,
-                  path: `${collectionName}/${path}`,
-                });
-              } else {
-                setVariableValue(
-                  variable,
-                  defaultModeId,
-                  figmaValue,
-                  `variable "${path}"`,
-                  result
+              // With a mode map, `$value` repeats the value of the file's own
+              // default mode, which can be another one here. So it is only
+              // written for a new variable that would have no default value
+              const defaultModeName = collection!.modes.find(
+                (m) => m.modeId === defaultModeId
+              )?.name;
+              const writesDefaultValue =
+                modeNames.length === 0 ||
+                (!isExisting && !modeNames.includes(defaultModeName));
+
+              if (writesDefaultValue) {
+                const figmaValue = convertTokenValueToFigmaValue(
+                  tokenValue,
+                  tokenType,
+                  variableMap
                 );
+
+                if (hasUnresolvedReference(figmaValue)) {
+                  deferredValues.push({
+                    variable,
+                    modeId: defaultModeId,
+                    value: tokenValue,
+                    type: tokenType,
+                    path: `${collectionName}/${path}`,
+                  });
+                } else {
+                  setVariableValue(
+                    variable,
+                    defaultModeId,
+                    figmaValue,
+                    `variable "${path}"`,
+                    result
+                  );
+                }
               }
 
               // Set values for other modes if they exist
-              const modes = token.$extensions?.mode || token.extensions?.mode;
-              if (modes && typeof modes === 'object') {
-                for (const modeName in modes) {
+              if (modeNames.length > 0) {
+                for (const modeName of modeNames) {
                   const mode = collection!.modes.find(
                     (m) => m.name === modeName
                   );
