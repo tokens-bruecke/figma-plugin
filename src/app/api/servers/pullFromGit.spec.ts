@@ -4,7 +4,6 @@ import {
   decodeBase64Utf8,
   getPullBranch,
   getPullSource,
-  getPulledCollections,
   pullFromGithub,
   pullFromGitlab,
   pullTokens,
@@ -109,16 +108,6 @@ describe('pull helpers', () => {
 
   it('decodes base64 as UTF-8', () => {
     expect(decodeBase64Utf8(base64('{"Größe":"ü"}'))).toBe('{"Größe":"ü"}');
-  });
-
-  it('lists each collection once', () => {
-    expect(
-      getPulledCollections([
-        { path: 'a', tokens: { Theme: {}, $extensions: {} } },
-        { path: 'b', tokens: { Theme: {} } },
-        { path: 'c', tokens: { Primitives: {} } },
-      ])
-    ).toEqual(['Theme', 'Primitives']);
   });
 });
 

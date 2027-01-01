@@ -4,7 +4,7 @@ import { useDidUpdate } from './hooks/useDidUpdate';
 
 import { LoadingView } from './views/LoadingView';
 import { EmptyView } from './views/EmptyView';
-import { SettingsView } from './views/SettingsView';
+import { PendingImportI, SettingsView } from './views/SettingsView';
 
 import { CodePreviewView, PushSelectionI } from './views/CodePreviewView';
 import { Toast, ToastRefI } from './components/Toast';
@@ -65,7 +65,14 @@ const Container = () => {
   // Collection names of the open file. Kept out of the stored profile, so
   // the stored config can't overwrite them when it arrives later
   const [variableCollections, setVariableCollections] = useState<string[]>([]);
+  // From choosing the tokens until their review shows, and during the import
   const [isImporting, setIsImporting] = useState(false);
+  // The tokens the review is about. A ref, as the listener below keeps the
+  // state of the first render
+  const pendingImportRef = React.useRef<PendingImportI | null>(null);
+  const [importPreview, setImportPreview] = useState<ImportPreviewI | null>(
+    null
+  );
 
   // Unknown until the controller answers. The views wait for it so that
   // Design-only controls (import) never flash up in Dev Mode
@@ -348,15 +355,42 @@ const Container = () => {
   // HANDLE FUNCTIONS //
   //////////////////////
 
-  // Sends one tokens document, or several, to the controller for import.
-  // The result arrives as `importResult`
-  const importTokenDocuments = (tokens: any) => {
+  // Asks the controller what importing the tokens would change. The answer
+  // arrives as `importPreview` and opens the review
+  const reviewImport = (pendingImport: PendingImportI) => {
+    pendingImportRef.current = pendingImport;
+    setIsImporting(true);
+    parent.postMessage(
+      {
+        pluginMessage: {
+          type: 'previewImport',
+          tokens: pendingImport.tokens,
+          role: 'import',
+        } as TokensMessageI,
+      },
+      '*'
+    );
+  };
+
+  const closeImportReview = () => {
+    pendingImportRef.current = null;
+    setImportPreview(null);
+    setCurrentView('main');
+  };
+
+  // Sends the reviewed tokens to the controller for import. The result
+  // arrives as `importResult`
+  const confirmImport = () => {
+    const pendingImport = pendingImportRef.current;
+    if (!pendingImport) return;
+
+    track(pendingImport.server ? `/pull/${pendingImport.server}` : '/import');
     setIsImporting(true);
     parent.postMessage(
       {
         pluginMessage: {
           type: 'importTokens',
-          tokens,
+          tokens: pendingImport.tokens,
           role: 'import',
         } as TokensMessageI,
       },
@@ -368,11 +402,10 @@ const Container = () => {
     setIsImporting(true);
 
     try {
-      const tokensData = await importTokensFile();
+      const file = await importTokensFile();
 
-      if (tokensData) {
-        track('/import');
-        importTokenDocuments(tokensData);
+      if (file) {
+        reviewImport({ tokens: file.tokens, source: file.name });
       } else {
         setIsImporting(false);
       }
@@ -430,8 +463,25 @@ const Container = () => {
         });
       }
 
+      if (type === 'importPreview') {
+        setIsImporting(false);
+        setImportPreview(message.preview);
+        setCurrentView('importPreview');
+      }
+
+      if (type === 'importPreviewError') {
+        setIsImporting(false);
+        pendingImportRef.current = null;
+        toastRef.current?.show({
+          title: 'Could not read the tokens',
+          message: message.message,
+          options: { type: 'error' },
+        });
+      }
+
       if (type === 'importResult') {
         setIsImporting(false);
+        closeImportReview();
 
         if (result) {
           const hasIssues = result.errors.length > 0;
@@ -629,8 +679,8 @@ const Container = () => {
     const onImportTokens = canImportTokens(environment)
       ? handleImportTokens
       : undefined;
-    const onImportTokenDocuments = canImportTokens(environment)
-      ? importTokenDocuments
+    const onReviewImport = canImportTokens(environment)
+      ? reviewImport
       : undefined;
 
     // Figma Design opens a file without variables on the Import tab. Dev
@@ -648,7 +698,11 @@ const Container = () => {
         {...commonProps}
         isHidden={isSettingsHidden}
         onImportTokens={onImportTokens}
-        onImportTokenDocuments={onImportTokenDocuments}
+        onReviewImport={onReviewImport}
+        onConfirmImport={confirmImport}
+        onCancelImport={closeImportReview}
+        importPreview={importPreview}
+        importSource={pendingImportRef.current?.source ?? ''}
         isImporting={isImporting}
         hasNoVariables={!fileHasVariables}
         variableCollections={variableCollections}

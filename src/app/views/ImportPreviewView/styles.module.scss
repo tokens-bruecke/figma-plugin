@@ -1,0 +1,114 @@
+// Lines up with the title of the panel header, like the collections view
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-small);
+  padding: 0 var(--space-extra-small);
+}
+
+// The kit's text is inline: one line each
+.summary,
+.variable {
+  display: flex;
+  flex-direction: column;
+}
+
+.source {
+  overflow-wrap: anywhere;
+}
+
+.hint,
+.count,
+.change {
+  color: var(--figma-color-text-secondary);
+}
+
+// The window grows with its content, so a long list scrolls on its own and
+// the buttons below stay in view
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-small);
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.collection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: var(--space-extra-small);
+  border-top: 1px solid var(--figma-color-border);
+}
+
+.collectionName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  margin-left: 6px;
+  padding: 1px 4px;
+  border-radius: var(--border-radius-2);
+  background: var(--figma-color-bg-success-tertiary);
+  color: var(--figma-color-text-success);
+  font-weight: 400;
+}
+
+.group {
+  summary {
+    cursor: pointer;
+    color: var(--figma-color-text);
+
+    > * {
+      display: inline;
+    }
+  }
+
+  > :not(summary) {
+    margin: 4px 0 4px 12px;
+  }
+
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+.variableName,
+.change,
+.issue {
+  overflow-wrap: anywhere;
+}
+
+.value {
+  white-space: normal;
+}
+
+// A checkerboard shows through colors with opacity
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--figma-color-border);
+  vertical-align: -1px;
+  background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 6px 6px;
+
+  > span {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-extra-small);
+}

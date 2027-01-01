@@ -3,6 +3,7 @@ import { getStorageConfig } from './getStorageConfig';
 
 import { config } from './config';
 import { getTokens } from '@common/export';
+import { previewImport } from '@common/transform/previewImport';
 import { tokensToVariables } from '@common/transform/tokensToVariables';
 import { PluginAPIResolver } from '@app/api/pluginApiResolver';
 import type { WarningKind } from '@common/warningKinds';
@@ -189,6 +190,29 @@ figma.ui.onmessage = async (msg) => {
         tokens: null,
         role: msg.role,
         server: msg.server ?? [],
+        message: error?.message ?? String(error),
+      } as TokensMessageI);
+    }
+  }
+
+  // work out what an import would change, without changing anything
+  if (msg.type === 'previewImport') {
+    try {
+      figma.ui.postMessage({
+        type: 'importPreview',
+        tokens: null,
+        role: 'import',
+        server: [],
+        preview: await previewImport(msg.tokens, new PluginAPIResolver()),
+      } as TokensMessageI);
+    } catch (error) {
+      console.error('Import preview error:', error);
+
+      figma.ui.postMessage({
+        type: 'importPreviewError',
+        tokens: null,
+        role: 'import',
+        server: [],
         message: error?.message ?? String(error),
       } as TokensMessageI);
     }
